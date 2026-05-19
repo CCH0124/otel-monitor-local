@@ -1,0 +1,19 @@
+services:
+  loki:
+    image: docker.io/grafana/loki:3.0.0
+    container_name: loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki/loki-config.yaml:/etc/loki/local-config.yaml
+      - loki-data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    restart: unless-stopped
+    networks:
+      - monitoring
+volumes:
+  loki-data:
+networks:
+  monitoring:
+    external: true
+    name: o11y

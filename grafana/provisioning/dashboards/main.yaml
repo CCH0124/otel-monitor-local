@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: 'My Provisioned Dashboards'
+    orgId: 1
+    folder: 'General'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10         # 每 10 秒檢查一次檔案變更 (熱更新)
+    allowUiUpdates: false             # 設為 false 代表「只能改檔案，不能在 UI 改」
+    options:
+      path: /var/lib/grafana/dashboards # 這是容器內的路徑 (對應下方的 Volume)
+      foldersFromFilesStructure: true # 如果您在資料夾下還有子資料夾，會自動變成分類

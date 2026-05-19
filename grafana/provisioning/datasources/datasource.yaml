@@ -1,0 +1,72 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    orgId: 1
+    url: http://prometheus:9090
+    isDefault: true
+    uid: prometheus
+    editable: false
+    jsonData:
+      # 讓 Prometheus 的 Exemplar 可以直接跳轉到 Tempo
+      exemplarTraceIdDestinations:
+        - name: traceID
+          datasourceUid: tempo
+          urlDisplayLabel: "在 Tempo 中查看"
+
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      maxLines: 1000
+      # 讓 Loki log 中的 TraceID 可以跳轉到 Tempo
+      derivedFields:
+        - matcherRegex: '"trace_id":"(\w+)"'
+          name: TraceID
+          url: "$${__value.raw}"
+          datasourceUid: tempo
+
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false
+    jsonData:
+      httpMethod: GET
+      # Trace → Logs 關聯（從 span 跳轉到 Loki）
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: "-1h"
+        spanEndTimeShift: "1h"
+        tags:
+          - key: service.name
+            value: service_name
+        filterByTraceID: false
+        filterBySpanID: false
+        customQuery: false
+      # Trace → Metrics 關聯（從 span 跳轉到 Prometheus）
+      tracesToMetrics:
+        datasourceUid: prometheus
+        spanStartTimeShift: "-15m"
+        spanEndTimeShift: "15m"
+        tags:
+          - key: service.name
+            value: job
+        queries:
+          - name: "Request Rate"
+            query: "rate(traces_spanmetrics_calls_total{$$__tags}[5m])"
+      # Service Map（使用 Tempo metrics generator 產生的指標）
+      serviceMap:
+        datasourceUid: prometheus
+      # Node Graph
+      nodeGraph:
+        enabled: true
+      search:
+        hide: false
+      lokiSearch:
+        datasourceUid: loki

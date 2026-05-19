@@ -1,0 +1,51 @@
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: info
+
+common:
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # OTLP structured metadata 支援（必須）
+  allow_structured_metadata: true
+  volume_enabled: true
+
+  # OTLP resource attributes → Loki stream labels 對應
+  # 沒有這段設定，所有 OTel 屬性只會進 structured_metadata，無法當 label filter 查詢
+  otlp_config:
+    resource_attributes:
+      attributes_config:
+        # 這些 attributes 提升為 Loki index label（可在 Grafana Label Browser 看到）
+        - action: index_label
+          attributes:
+            - service.name        # FastAPI 服務名稱
+            - service.namespace   # 服務命名空間
+            - service.version     # 版本
+            - service.environment  # prod / staging / dev
+        # 其餘 resource attributes 保留在 structured_metadata
+        - action: structured_metadata
+          regex: .*
+
+analytics:
+  reporting_enabled: false

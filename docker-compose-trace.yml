@@ -1,0 +1,20 @@
+services:
+  tempo:
+    image: docker.io/grafana/tempo:latest
+    container_name: o11y-tempo
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./tempo/tempo-config.yaml:/etc/tempo.yaml
+      - otl_tempo_data:/var/tempo
+    ports:
+      - "3200:3200"      # Tempo Query API
+    networks:
+      - monitoring
+    restart: unless-stopped
+volumes:
+  otl_tempo_data:
+
+networks:
+  monitoring:
+    external: true
+    name: o11y

@@ -1,0 +1,69 @@
+receivers:    
+  # 使用 Prometheus Receiver 來抓取原本的 Exporters
+  prometheus:
+    config:
+      scrape_configs:
+        # --- 監控 OTel 本身 ---
+        - job_name: 'otel-collector'
+          static_configs:
+            - targets: ['localhost:8888']
+
+  # OTLP Receiver — 接收 FastAPI (或任何應用) 發來的 traces/logs/metrics
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 10s
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 2000
+    spike_limit_mib: 400
+
+exporters:
+  # 將資料寫入 Prometheus (Remote Write)
+  prometheusremotewrite:
+    endpoint: "http://prometheus:9090/api/v1/write"
+    # 避免寫入內部指標造成混淆
+    resource_to_telemetry_conversion:
+      enabled: true
+  otlphttp/logs:
+    endpoint: "http://loki:3100/otlp" # Loki 3.0 的 OTLP 接口
+    tls:
+      insecure: true
+  debug:
+    verbosity: detailed
+  # 將 Traces 送往 Tempo
+  otlp/tempo:
+    endpoint: "tempo:4317"
+    tls:
+      insecure: true
+service:
+  pipelines:
+    # --- 原有 Pipeline：Prometheus Metrics ---
+    metrics:
+      receivers: [prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [prometheusremotewrite]
+
+    # --- 新增：FastAPI Traces → Tempo ---
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/tempo]
+
+    # --- 新增：FastAPI Logs → Loki (OTLP, 不套用 syslog transform) ---
+    logs/fastapi:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/logs]
+
+    # --- 新增：FastAPI Metrics → Prometheus ---
+    metrics/fastapi:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheusremotewrite]
